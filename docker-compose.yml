@@ -1,0 +1,30 @@
+services:
+  wyoming-whisper:
+    image: rhasspy/wyoming-whisper:latest
+    container_name: merlin-whisper
+    restart: unless-stopped
+    command: --model base-int8 --language en --beam-size 1
+    volumes:
+      - ./data/whisper:/data
+    ports:
+      - "10300:10300"
+
+  wyoming-piper:
+    image: rhasspy/wyoming-piper:latest
+    container_name: merlin-piper
+    restart: unless-stopped
+    command: --voice en_GB-alan-medium
+    volumes:
+      - ./data/piper:/data
+    ports:
+      - "10200:10200"
+
+  wyoming-openwakeword:
+    image: rhasspy/wyoming-openwakeword:latest
+    container_name: merlin-openwakeword
+    restart: unless-stopped
+    command: --preload-model hey_jarvis
+    volumes:
+      - ./data/openwakeword:/data
+    ports:
+      - "10400:10400"
