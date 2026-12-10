@@ -118,6 +118,8 @@ def launch(app):
     if app not in APPS:
         return {"ok": False, "error": f"unknown app {app}"}
     audio_setup()
+    # Close Pegasus so its fullscreen Wayland window never sits on top of the launched app
+    sh("flatpak", "kill", LAUNCHER)
     stop_all(except_app="spotify" if app == "visualizer" else None)  # keep music playing under visualizer
     if app not in running():
         spawn("flatpak", "run", APPS[app])
