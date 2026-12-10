@@ -76,7 +76,14 @@ def stop_all(except_app=None):
             sh("flatpak", "kill", v)
 
 
+def exit_overview():
+    """Close GNOME Activities Overview so the launched app is focused fullscreen."""
+    sh("gdbus", "call", "--session", "--dest", "org.gnome.Shell", "--object-path", "/org/gnome/Shell",
+       "--method", "org.freedesktop.DBus.Properties.Set", "org.gnome.Shell", "OverviewActive", "<false>")
+
+
 def launch(app):
+    exit_overview()
     if app == "launcher":
         stop_all()
         if LAUNCHER not in sh("flatpak", "ps", "--columns=application").split():
@@ -103,12 +110,16 @@ def visualizer(mode):
     if mode == "spotify":  # react to whatever the VCS itself is playing (Spotify, Jellyfin...)
         sink = sh("pactl", "get-default-sink")
         sh("pactl", "set-default-source", f"{sink}.monitor")
+    # Ensure projectM's own config launches fullscreen natively (works on both Wayland and Xorg)
+    cfg_inp = os.path.expanduser("~/.var/app/net.sourceforge.projectM/config/projectM/config.inp")
+    if os.path.exists(cfg_inp):
+        txt = open(cfg_inp).read().replace("Fullscreen  = false", "Fullscreen  = true").replace("Fullscreen = false", "Fullscreen = true")
+        open(cfg_inp, "w").write(txt)
     sh("flatpak", "kill", APPS["visualizer"])
     time.sleep(0.5)
     launch("visualizer")
-    # Best effort fullscreen (works on Xorg session; projectM toggles fullscreen with 'f')
-    time.sleep(3)
-    sh("xdotool", "search", "--sync", "--limit", "1", "--class", "projectM", "windowactivate", "--sync", "key", "f")
+    time.sleep(2)
+    exit_overview()
     return {"ok": True, "app": "visualizer", "mode": mode}
 
 
