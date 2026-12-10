@@ -13,7 +13,7 @@ Endpoints (all need header  Authorization: Bearer <token>):
 
 One-time Spotify auth:  python3 vcs_agent.py spotify-auth
 """
-import json, os, socket, subprocess, sys, time, base64, urllib.parse, urllib.request
+import glob, json, os, socket, subprocess, sys, time, base64, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 CFG_DIR = os.path.expanduser("~/.config/vcs-agent")
@@ -76,6 +76,32 @@ def stop_all(except_app=None):
             sh("flatpak", "kill", v)
 
 
+def xenv():
+    env = os.environ.copy()
+    env.setdefault("DISPLAY", ":0")
+    if not env.get("XAUTHORITY"):
+        m = sorted(glob.glob(f"/run/user/{os.getuid()}/.mutter-Xwaylandauth.*"))
+        if m:
+            env["XAUTHORITY"] = m[-1]
+    return env
+
+
+def fullscreen_window(title_match, timeout=8):
+    """Focus and fullscreen an X11/XWayland window by title using wmctrl."""
+    env = xenv()
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        out = subprocess.run(["wmctrl", "-l"], capture_output=True, text=True, env=env).stdout
+        for line in out.splitlines():
+            if title_match.lower() in line.lower():
+                wid = line.split()[0]
+                subprocess.run(["wmctrl", "-i", "-a", wid], env=env)
+                subprocess.run(["wmctrl", "-i", "-r", wid, "-b", "add,fullscreen"], env=env)
+                return True
+        time.sleep(0.4)
+    return False
+
+
 def exit_overview():
     """Close GNOME Activities Overview so the launched app is focused fullscreen."""
     sh("gdbus", "call", "--session", "--dest", "org.gnome.Shell", "--object-path", "/org/gnome/Shell",
@@ -118,8 +144,8 @@ def visualizer(mode):
     sh("flatpak", "kill", APPS["visualizer"])
     time.sleep(0.5)
     launch("visualizer")
-    time.sleep(2)
     exit_overview()
+    fullscreen_window("projectM")
     return {"ok": True, "app": "visualizer", "mode": mode}
 
 
