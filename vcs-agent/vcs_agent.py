@@ -50,6 +50,21 @@ def spawn(*args):
     subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def audio_setup():
+    """Turntable USB = input only; everything the VCS plays goes out HDMI to the Denon."""
+    cards = sh("pactl", "list", "short", "cards").splitlines()
+    for line in cards:
+        name = line.split("\t")[1] if "\t" in line else ""
+        if PHONO_SOURCE and name.startswith("alsa_card.usb") and name.split("alsa_card.")[1] in PHONO_SOURCE:
+            sh("pactl", "set-card-profile", name, "input:analog-stereo")
+        elif name.startswith("alsa_card.pci"):
+            sh("pactl", "set-card-profile", name, cfg("HDMI_PROFILE", "output:hdmi-stereo"))
+    for s in sh("pactl", "list", "short", "sinks").splitlines():
+        if "hdmi" in s:
+            sh("pactl", "set-default-sink", s.split("\t")[1])
+            break
+
+
 def running():
     out = sh("flatpak", "ps", "--columns=application")
     return [k for k, v in APPS.items() if v in out.split()]
@@ -69,6 +84,7 @@ def launch(app):
         return {"ok": True, "app": "launcher"}
     if app not in APPS:
         return {"ok": False, "error": f"unknown app {app}"}
+    audio_setup()
     stop_all(except_app="spotify" if app == "visualizer" else None)  # keep music playing under visualizer
     if app not in running():
         spawn("flatpak", "run", APPS[app])
@@ -83,7 +99,8 @@ def visualizer(mode):
         if not PHONO_SOURCE:
             return {"ok": False, "error": "PHONO_SOURCE not set in agent.env (needs a USB line-in fed from the turntable/preamp)"}
         sh("pactl", "set-default-source", PHONO_SOURCE)
-    else:  # react to whatever the VCS itself is playing (Spotify, Jellyfin...)
+    audio_setup()
+    if mode == "spotify":  # react to whatever the VCS itself is playing (Spotify, Jellyfin...)
         sink = sh("pactl", "get-default-sink")
         sh("pactl", "set-default-source", f"{sink}.monitor")
     sh("flatpak", "kill", APPS["visualizer"])
@@ -284,4 +301,5 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["spotify-auth"]:
         spotify_auth()
     else:
+        audio_setup()
         ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
