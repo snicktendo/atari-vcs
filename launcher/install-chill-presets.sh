@@ -5,7 +5,7 @@ mkdir -p "$CHILL_DIR"
 rm -f "$CHILL_DIR"/*.milk
 
 # 1. Copy 12 curated calm, non-flashing MilkDrop classics from inside the Flatpak
-flatpak run --command=sh net.sourceforge.projectM --filesystem="$CHILL_DIR" -c '
+flatpak run --filesystem="$CHILL_DIR" --command=sh net.sourceforge.projectM -c '
 DEST="'"$CHILL_DIR"'"
 for f in \
   "presets_milkdrop_200/Geiss - Sunsets.milk" \
