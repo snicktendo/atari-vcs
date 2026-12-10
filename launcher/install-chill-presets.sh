@@ -391,5 +391,4 @@ sed -i -E \
    s|^Preset Duration.*|Preset Duration = 45|;
    s|^Hard Cut Sensitivity.*|Hard Cut Sensitivity = 100|" "$CFG"
 
-flatpak override --user --filesystem="$BASE:ro" net.sourceforge.projectM
 echo "Installed $(find "$CHILL_DIR" -maxdepth 1 -name '*.milk' | wc -l) presets + $(ls "$BASE/textures" | wc -l) MilkDrop textures."
