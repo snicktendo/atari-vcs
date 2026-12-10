@@ -33,7 +33,13 @@ PCFG="$HOME/.var/app/org.pegasus_frontend.Pegasus/config/pegasus-frontend"
 mkdir -p "$PCFG"
 grep -qx "$HOME/ROMs/apps" "$PCFG/game_dirs.txt" 2>/dev/null || echo "$HOME/ROMs/apps" >> "$PCFG/game_dirs.txt"
 
-echo "=== 3. Autostart Pegasus at login ==="
+echo "=== 3. Autostart Pegasus & disable screen lock/blanking (console mode) ==="
+gsettings set org.gnome.desktop.screensaver lock-enabled false 2>/dev/null || true
+gsettings set org.gnome.desktop.screensaver idle-activation-enabled false 2>/dev/null || true
+gsettings set org.gnome.desktop.session idle-delay 0 2>/dev/null || true
+gsettings set org.gnome.settings-daemon.plugins.power idle-dim false 2>/dev/null || true
+gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing' 2>/dev/null || true
+gsettings set org.gnome.desktop.lockdown disable-lock-screen true 2>/dev/null || true
 mkdir -p "$HOME/.config/autostart"
 cat > "$HOME/.config/autostart/pegasus.desktop" <<EOF
 [Desktop Entry]
