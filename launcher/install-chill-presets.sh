@@ -1,11 +1,75 @@
 #!/usr/bin/env bash
-# Pure dark-OLED, warm late-night vinyl preset pack for projectM (zero bright flashes).
+# Curated late-night vinyl preset pack:
+# - Clones projectM Cream of the Crop (9,795 presets) + MilkDrop Texture Pack (97 textures)
+# - Installs ORB Lava/Magma/Liquid Fire, Zylot Paint Spill, Flexi/Martin/Geiss smooth fluid/dark presets
+# - Plus 6 custom pure-black OLED Vinyl Lounge presets
 set -euo pipefail
-CHILL_DIR="$HOME/.var/app/net.sourceforge.projectM/config/projectM/chill_presets"
-mkdir -p "$CHILL_DIR"
-rm -f "$CHILL_DIR"/*.milk
+BASE="$HOME/.var/app/net.sourceforge.projectM/config/projectM"
+PACKS="$BASE/packs"
+CHILL_DIR="$BASE/chill_presets"
+mkdir -p "$PACKS" "$CHILL_DIR"
 
-# 1. Amber Horizon — warm glowing amber/gold wave breathing directly with bass & mids
+# 1. Ensure Cream of the Crop + MilkDrop Texture Pack are cloned
+if [ ! -d "$PACKS/cream-of-the-crop" ]; then
+  git clone --depth 1 https://github.com/projectM-visualizer/presets-cream-of-the-crop.git "$PACKS/cream-of-the-crop"
+fi
+if [ ! -d "$PACKS/textures" ]; then
+  git clone --depth 1 https://github.com/projectM-visualizer/presets-milkdrop-texture-pack.git "$PACKS/textures"
+fi
+
+# Link MilkDrop textures where libprojectM looks for them
+ln -sfn "$PACKS/textures/textures" "$BASE/textures"
+ln -sfn "$PACKS/textures/textures" "$CHILL_DIR/textures"
+
+# Clear old .milk files (keep textures symlink)
+find "$CHILL_DIR" -maxdepth 1 -name "*.milk" -delete
+
+# 2. Copy ORB Lava Lamp / Magma Pool / Liquid Fire & friends from built-in projectM presets
+flatpak run --filesystem="$CHILL_DIR" --command=sh net.sourceforge.projectM -c '
+DEST="'"$CHILL_DIR"'"
+for f in \
+  "presets_tryptonaut/ORB - Lava Lamp.milk" \
+  "presets_tryptonaut/ORB - Magma Pool.milk" \
+  "presets_milkdrop_200/ORB - Liquid Fire.milk" \
+  "presets_tryptonaut/ORB - Acid Cycle [flexi composite].milk" \
+  "presets_tryptonaut/ORB - Blue Emotion.milk" \
+  "presets_tryptonaut/ORB - Saturns Rings.milk" \
+  "presets_tryptonaut/ORB - Quicksand.milk"
+do
+  [ -f "/app/share/projectM/presets/$f" ] && cp "/app/share/projectM/presets/$f" "$DEST/"
+done
+'
+
+# 3. Copy curated Cream of the Crop picks (Lava/Fluid, Zylot Paint Spill, Flexi, Martin, Geiss)
+COTC="$PACKS/cream-of-the-crop"
+for rel in \
+  "Waveform/Spectrum/ORB - Ocean Glow.milk" \
+  "Reaction/Liquid Ripples/Halfbreak - Plasmic Lava.milk" \
+  "Dancer/Blobby/LuxXx - LavaBlobz.milk" \
+  "Hypnotic/Illusion Radiate/Zylot - Paint Spill (Music Reactive Paint Mix) nz+ throtthel.milk" \
+  "Drawing/Liquid/Flexi - truly soft piece of software - topology - cohere.milk" \
+  "Particles/Points Trails/Flexi - space voyage [organic aftermath 1].milk" \
+  "Particles/Points Trails/Flexi - space voyage [organic aftermath 2].milk" \
+  "Fractal/Nested Spiral/Flexi - ianus portal.milk" \
+  "Fractal/Nested Spiral/Flexi - psychenapping.milk" \
+  "Drawing/Liquid/Flexi, fishbrain, Geiss + Martin - tokamak witchery.milk" \
+  "Drawing/Liquid/fishbrain and flexi - lovecraft [mr understatement] [organic aftermath].milk" \
+  "Reaction/Viscera/martin - deep blue.milk" \
+  "Sparkle/Glimmer/martin - dark galaxy.milk" \
+  "Reaction/Liquid Simmering/martin - gentle happiness.milk" \
+  "Reaction/Liquid Ripples/martin - water test 2.milk" \
+  "Reaction/Liquid Blobby/martin - silversmith.milk" \
+  "Sparkle/Glimmer Tunnel/martin - starfield sectors.milk" \
+  "Hypnotic/Polar Static/martin - massif central [we are the dreamer of the dreams].milk" \
+  "Waveform/Wire Tangle/Geiss - Galaxy 1.milk" \
+  "Waveform/Wire Tangle/Geiss - Liquid Beats (Jelly).milk" \
+  "Waveform/Wire Flat Double/Geiss - Cosmic Dust 2 - Tiny Reaction Diffusion Mix.milk" \
+  "Fractal/Lattice/Geiss - Swirlie 5.milk"
+do
+  [ -f "$COTC/$rel" ] && cp "$COTC/$rel" "$CHILL_DIR/"
+done
+
+# 4. Add 6 custom pure-black OLED Vinyl Lounge presets (warm, smooth, tempo-reactive)
 cat > "$CHILL_DIR/01 - Vinyl Lounge - Amber Horizon.milk" <<'EOF'
 [preset00]
 fRating=5.000000
@@ -59,7 +123,6 @@ per_frame_5=rot = 0.003*sin(time*0.2);
 per_frame_6=wave_y = 0.50 + 0.03*sin(time*0.4);
 EOF
 
-# 2. Midnight Grooves — concentric warm indigo/violet vinyl rings pulsing with each beat
 cat > "$CHILL_DIR/02 - Vinyl Lounge - Midnight Grooves.milk" <<'EOF'
 [preset00]
 fRating=5.000000
@@ -112,7 +175,6 @@ per_frame_4=wave_g = 0.26 + 0.16*sin(time*0.19 + 1.5);
 per_frame_5=wave_b = 0.76 + 0.18*sin(time*0.11 + 3.0);
 EOF
 
-# 3. Warm Aurora Drift — silky teal & twilight blue ribbons swaying with the melody
 cat > "$CHILL_DIR/03 - Vinyl Lounge - Warm Aurora Drift.milk" <<'EOF'
 [preset00]
 fRating=5.000000
@@ -166,7 +228,6 @@ per_frame_5=wave_g = 0.56 + 0.18*sin(time*0.17 + 1.2);
 per_frame_6=wave_b = 0.70 + 0.18*sin(time*0.12 + 2.4);
 EOF
 
-# 4. Candlelight Silk — warm fireplace ember & rose silk wave over pure OLED black
 cat > "$CHILL_DIR/04 - Vinyl Lounge - Candlelight Silk.milk" <<'EOF'
 [preset00]
 fRating=5.000000
@@ -219,7 +280,6 @@ per_frame_4=wave_g = 0.32 + 0.18*min(mid_att, 1.5);
 per_frame_5=wave_b = 0.16 + 0.10*sin(time*0.15 + 2.0);
 EOF
 
-# 5. Deep Ocean Pulse — slow midnight-blue & seafoam wave blooming outward on bass
 cat > "$CHILL_DIR/05 - Vinyl Lounge - Deep Ocean Pulse.milk" <<'EOF'
 [preset00]
 fRating=5.000000
@@ -272,7 +332,6 @@ per_frame_4=wave_g = 0.42 + 0.22*sin(time*0.14 + 0.8);
 per_frame_5=wave_b = 0.78 + 0.16*sin(time*0.10 + 2.0);
 EOF
 
-# 6. Velvet Rose Orbit — warm burgundy/gold orbital waves with gentle beat expansion
 cat > "$CHILL_DIR/06 - Vinyl Lounge - Velvet Rose Orbit.milk" <<'EOF'
 [preset00]
 fRating=5.000000
@@ -325,12 +384,12 @@ per_frame_4=wave_g = 0.24 + 0.14*sin(time*0.14 + 1.0);
 per_frame_5=wave_b = 0.44 + 0.20*sin(time*0.12 + 2.2);
 EOF
 
-CFG="$HOME/.var/app/net.sourceforge.projectM/config/projectM/config.inp"
+CFG="$BASE/config.inp"
 sed -i -E \
   "s|^Preset Path.*|Preset Path = $CHILL_DIR|;
    s|^Smooth Transition Duration.*|Smooth Transition Duration = 10|;
    s|^Preset Duration.*|Preset Duration = 45|;
    s|^Hard Cut Sensitivity.*|Hard Cut Sensitivity = 100|" "$CFG"
 
-flatpak override --user --filesystem="$CHILL_DIR:ro" net.sourceforge.projectM
-ls -1 "$CHILL_DIR"
+flatpak override --user --filesystem="$BASE:ro" net.sourceforge.projectM
+echo "Installed $(find "$CHILL_DIR" -maxdepth 1 -name '*.milk' | wc -l) presets + $(ls "$BASE/textures" | wc -l) MilkDrop textures."
