@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Console-style, controller-driven launcher for the Atari VCS.
-# Installs ES-DE (EmulationStation Desktop Edition) + RetroArch + Spotify, adds an
+# Installs Pegasus Frontend + RetroArch + Spotify, adds an
 # "Apps" system (Moonlight, RetroArch, Spotify, Jellyfin, Visualizer, Desktop) and
 # autostarts ES-DE fullscreen at login.
 set -euo pipefail
@@ -15,36 +15,33 @@ flatpak install --user -y flathub \
   com.spotify.Client \
   com.moonlight_stream.Moonlight \
   org.jellyfin.JellyfinDesktop \
-  net.sourceforge.projectM
+  net.sourceforge.projectM \
+  org.pegasus_frontend.Pegasus
 
-echo "=== 2. ES-DE AppImage (latest release) ==="
-mkdir -p "$HOME/Applications"
-URL=$(curl -fsSL "https://gitlab.com/api/v4/projects/es-de%2Femulationstation-de/releases" \
-  | python3 -c 'import sys,json
-for r in json.load(sys.stdin):
-    for l in r["assets"]["links"]:
-        n=l["name"]
-        if n.endswith("x64.AppImage") and "SteamDeck" not in n:
-            print(l["url"]); sys.exit()')
-curl -fL "$URL" -o "$HOME/Applications/ES-DE.AppImage"
-chmod +x "$HOME/Applications/ES-DE.AppImage"
-
-echo "=== 3. 'Apps' system + launch scripts ==="
-mkdir -p "$HOME/ES-DE/custom_systems" "$HOME/ROMs/apps"
-cp "$SCRIPT_DIR/es_systems.xml" "$HOME/ES-DE/custom_systems/es_systems.xml"
+echo "=== 2. Pegasus: allow it to start host apps, add 'Apps' collection ==="
+flatpak override --user --filesystem=home --talk-name=org.freedesktop.Flatpak org.pegasus_frontend.Pegasus
+mkdir -p "$HOME/ROMs/apps"
 cp "$SCRIPT_DIR"/apps/*.sh "$HOME/ROMs/apps/"
 chmod +x "$HOME/ROMs/apps/"*.sh
-# Standard ROM folders so RetroArch-backed systems show up in ES-DE automatically
-mkdir -p "$HOME/ROMs"/{nes,snes,genesis,n64,gba,psx,atari2600,arcade}
+{
+  echo "collection: Apps"
+  echo "extensions: sh"
+  echo "launch: flatpak-spawn --host bash \"{file.path}\""
+  for f in "$HOME/ROMs/apps/"*.sh; do n=$(basename "$f" .sh); printf '\ngame: %s\nfile: %s.sh\n' "$n" "$n"; done
+} > "$HOME/ROMs/apps/metadata.pegasus.txt"
+PCFG="$HOME/.var/app/org.pegasus_frontend.Pegasus/config/pegasus-frontend"
+mkdir -p "$PCFG"
+grep -qx "$HOME/ROMs/apps" "$PCFG/game_dirs.txt" 2>/dev/null || echo "$HOME/ROMs/apps" >> "$PCFG/game_dirs.txt"
 
-echo "=== 4. Autostart ES-DE at login ==="
+echo "=== 3. Autostart Pegasus at login ==="
 mkdir -p "$HOME/.config/autostart"
-cat > "$HOME/.config/autostart/es-de.desktop" <<EOF
+cat > "$HOME/.config/autostart/pegasus.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=ES-DE Console Launcher
-Exec=$HOME/Applications/ES-DE.AppImage
+Name=Pegasus Console Launcher
+Exec=flatpak run org.pegasus_frontend.Pegasus
 X-GNOME-Autostart-Delay=3
 EOF
+rm -f "$HOME/.config/autostart/es-de.desktop"
 
-echo "DONE. Reboot (or run ~/Applications/ES-DE.AppImage). Drop ROMs into ~/ROMs/<system>/."
+echo "DONE. Reboot (or: flatpak run org.pegasus_frontend.Pegasus). RetroArch has its own controller UI for ROMs in ~/ROMs."

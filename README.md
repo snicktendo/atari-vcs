@@ -77,15 +77,15 @@ cd /opt/merlin-vcs && sudo docker compose up -d
 ## Console Launcher, Merlin Control & Spotify
 
 ```bash
-bash launcher/install-launcher.sh   # ES-DE (controller UI) + RetroArch + Spotify, autostarts at login
+bash launcher/install-launcher.sh   # Pegasus (controller UI) + RetroArch + Spotify, autostarts at login
 bash vcs-agent/install-agent.sh     # LAN API for Merlin / Home Assistant on :8765
 ```
 
-* **ES-DE** boots fullscreen; the **Apps** row has Moonlight, RetroArch, Spotify, Jellyfin, Visualizer, Desktop. ROMs go in `~/ROMs/<system>/` (played via RetroArch).
+* **Pegasus** boots fullscreen; the **Apps** row has Moonlight, RetroArch, Spotify, Jellyfin, Visualizer, Desktop. Games are browsed in RetroArch's own controller UI.
 * **vcs-agent** (`~/.config/vcs-agent/agent.env`): set `PHONO_SOURCE` (USB line-in carrying the turntable) and the Spotify app credentials, then `python3 ~/.local/bin/vcs_agent.py spotify-auth`.
 * Home Assistant package: `home-assistant/packages/atari_vcs.yaml` (scripts `vinyl_visualizer`, `vcs_launch_app`, `vcs_spotify_playlist`).
 * Use the **Ubuntu on Xorg** session so apps can be fullscreened/focused automatically.
 
 ### Vinyl → MP3 backups
 
-The PLX-500's USB output is recorded with ffmpeg to 320 kbps MP3 at `\\192.168.1.51\media\Music\Vinyl\<Artist>\<Album>\<Side>.mp3` (falls back to `~/Music/Vinyl`). Start/stop with the **Record Vinyl** tile in ES-DE, the HA scripts `vinyl_record_start` / `vinyl_record_stop`, or just ask Merlin.
+The PLX-500's USB output is recorded with ffmpeg to 320 kbps MP3 at `\\192.168.1.51\media\Music\Vinyl\<Artist>\<Album>\<Side>.mp3` (falls back to `~/Music/Vinyl`). Start/stop with the **Record Vinyl** tile in Pegasus, the HA scripts `vinyl_record_start` / `vinyl_record_stop`, or just ask Merlin.

@@ -5,7 +5,7 @@ Endpoints (all need header  Authorization: Bearer <token>):
   GET  /status                         -> running apps, default audio source
   POST /launch/<app>                   -> moonlight | retroarch | spotify | jellyfin | launcher
   POST /visualizer?mode=phono|spotify|auto
-  POST /stop                           -> close all managed apps, return to ES-DE launcher
+  POST /stop                           -> close all managed apps, return to Pegasus launcher
   POST /record/start|stop|toggle      -> JSON {"artist","album","side","max_minutes"} -> 320k MP3
   POST /spotify/playlist               -> JSON {"name": str, "tracks": ["artist - title", ...],
                                             "description": str, "play": bool}
@@ -33,7 +33,7 @@ APPS = {
     "jellyfin": "org.jellyfin.JellyfinDesktop",
     "visualizer": "net.sourceforge.projectM",
 }
-ESDE = os.path.expanduser("~/Applications/ES-DE.AppImage")
+LAUNCHER = "org.pegasus_frontend.Pegasus"
 PHONO_SOURCE = cfg("PHONO_SOURCE")          # e.g. alsa_input.usb-BEHRINGER_UCA202...analog-stereo
 SPOTIFY_DEVICE = cfg("SPOTIFY_DEVICE", socket.gethostname())
 PORT = int(cfg("PORT", "8765"))
@@ -64,8 +64,8 @@ def stop_all(except_app=None):
 def launch(app):
     if app == "launcher":
         stop_all()
-        if not sh("pgrep", "-f", "ES-DE.AppImage"):
-            spawn(ESDE)
+        if LAUNCHER not in sh("flatpak", "ps", "--columns=application").split():
+            spawn("flatpak", "run", LAUNCHER)
         return {"ok": True, "app": "launcher"}
     if app not in APPS:
         return {"ok": False, "error": f"unknown app {app}"}
