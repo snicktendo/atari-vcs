@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""vcs-agent: tiny LAN API so Merlin / Home Assistant can drive the Atari VCS.
+
+Endpoints (all need header  Authorization: Bearer <token>):
+  GET  /status                         -> running apps, default audio source
+  POST /launch/<app>                   -> moonlight | retroarch | spotify | jellyfin | launcher
+  POST /visualizer?mode=phono|spotify|auto
+  POST /stop                           -> close all managed apps, return to ES-DE launcher
+  POST /spotify/playlist               -> JSON {"name": str, "tracks": ["artist - title", ...],
+                                            "description": str, "play": bool}
+  POST /spotify/play                   -> JSON {"uri": "spotify:playlist:..."}  (on this VCS)
+
+One-time Spotify auth:  python3 vcs_agent.py spotify-auth
+"""
+import json, os, socket, subprocess, sys, time, base64, urllib.parse, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+CFG_DIR = os.path.expanduser("~/.config/vcs-agent")
+TOKEN = open(os.path.join(CFG_DIR, "token")).read().strip() if os.path.exists(os.path.join(CFG_DIR, "token")) else ""
+ENV = {}
+if os.path.exists(os.path.join(CFG_DIR, "agent.env")):
+    for line in open(os.path.join(CFG_DIR, "agent.env")):
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.strip().split("=", 1)
+            ENV[k] = v.strip('"')
+cfg = lambda k, d="": ENV.get(k, os.environ.get(k, d))
+
+APPS = {
+    "moonlight": "com.moonlight_stream.Moonlight",
+    "retroarch": "org.libretro.RetroArch",
+    "spotify": "com.spotify.Client",
+    "jellyfin": "com.github.iwalton3.jellyfin-media-player",
+    "visualizer": "net.sourceforge.projectM",
+}
+ESDE = os.path.expanduser("~/Applications/ES-DE.AppImage")
+PHONO_SOURCE = cfg("PHONO_SOURCE")          # e.g. alsa_input.usb-BEHRINGER_UCA202...analog-stereo
+SPOTIFY_DEVICE = cfg("SPOTIFY_DEVICE", socket.gethostname())
+PORT = int(cfg("PORT", "8765"))
+
+
+def sh(*args, check=False):
+    return subprocess.run(args, capture_output=True, text=True, check=check).stdout.strip()
+
+
+def spawn(*args):
+    subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def running():
+    out = sh("flatpak", "ps", "--columns=application")
+    return [k for k, v in APPS.items() if v in out.split()]
+
+
+def stop_all(except_app=None):
+    for k, v in APPS.items():
+        if k != except_app:
+            sh("flatpak", "kill", v)
+
+
+def launch(app):
+    if app == "launcher":
+        stop_all()
+        if not sh("pgrep", "-f", "ES-DE.AppImage"):
+            spawn(ESDE)
+        return {"ok": True, "app": "launcher"}
+    if app not in APPS:
+        return {"ok": False, "error": f"unknown app {app}"}
+    stop_all(except_app="spotify" if app == "visualizer" else None)  # keep music playing under visualizer
+    if app not in running():
+        spawn("flatpak", "run", APPS[app])
+    return {"ok": True, "app": app}
+
+
+def visualizer(mode):
+    """Point projectM's capture at the right audio, then start it fullscreen."""
+    if mode == "auto":
+        mode = "spotify" if "spotify" in running() else "phono"
+    if mode == "phono":
+        if not PHONO_SOURCE:
+            return {"ok": False, "error": "PHONO_SOURCE not set in agent.env (needs a USB line-in fed from the turntable/preamp)"}
+        sh("pactl", "set-default-source", PHONO_SOURCE)
+    else:  # react to whatever the VCS itself is playing (Spotify, Jellyfin...)
+        sink = sh("pactl", "get-default-sink")
+        sh("pactl", "set-default-source", f"{sink}.monitor")
+    sh("flatpak", "kill", APPS["visualizer"])
+    time.sleep(0.5)
+    launch("visualizer")
+    # Best effort fullscreen (works on Xorg session; projectM toggles fullscreen with 'f')
+    time.sleep(3)
+    sh("xdotool", "search", "--sync", "--limit", "1", "--class", "projectM", "windowactivate", "--sync", "key", "f")
+    return {"ok": True, "app": "visualizer", "mode": mode}
+
+
+# ---------------- Spotify Web API ----------------
+SP_TOKEN = {"access": None, "exp": 0}
+
+
+def sp_token():
+    if SP_TOKEN["access"] and time.time() < SP_TOKEN["exp"] - 60:
+        return SP_TOKEN["access"]
+    auth = base64.b64encode(f"{cfg('SPOTIFY_CLIENT_ID')}:{cfg('SPOTIFY_CLIENT_SECRET')}".encode()).decode()
+    data = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": cfg("SPOTIFY_REFRESH_TOKEN")}).encode()
+    req = urllib.request.Request("https://accounts.spotify.com/api/token", data, {"Authorization": f"Basic {auth}"})
+    r = json.load(urllib.request.urlopen(req, timeout=10))
+    SP_TOKEN.update(access=r["access_token"], exp=time.time() + r["expires_in"])
+    return SP_TOKEN["access"]
+
+
+def sp(method, path, body=None, params=None):
+    url = "https://api.spotify.com/v1" + path + ("?" + urllib.parse.urlencode(params) if params else "")
+    req = urllib.request.Request(url, json.dumps(body).encode() if body is not None else None, method=method,
+                                 headers={"Authorization": f"Bearer {sp_token()}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else {}
+
+
+def sp_device_id():
+    for d in sp("GET", "/me/player/devices").get("devices", []):
+        if d["name"].lower() == SPOTIFY_DEVICE.lower():
+            return d["id"]
+    return None
+
+
+def sp_play(uri):
+    if "spotify" not in running():
+        launch("spotify")
+    dev = None
+    for _ in range(20):  # wait for the desktop client to register as a Connect device
+        dev = sp_device_id()
+        if dev:
+            break
+        time.sleep(1)
+    if not dev:
+        return {"ok": False, "error": f"Spotify device '{SPOTIFY_DEVICE}' not found (signed in?)"}
+    sp("PUT", "/me/player/play", {"context_uri": uri}, {"device_id": dev})
+    return {"ok": True, "playing": uri, "device": SPOTIFY_DEVICE}
+
+
+def sp_playlist(body):
+    uris, missing = [], []
+    for q in body.get("tracks", [])[:100]:
+        items = sp("GET", "/search", params={"q": q, "type": "track", "limit": 1})["tracks"]["items"]
+        (uris.append(items[0]["uri"]) if items else missing.append(q))
+    pl = sp("POST", "/me/playlists", {"name": body.get("name", "Merlin Mix"),
+                                     "description": body.get("description", "Made by Merlin"), "public": False})
+    if uris:
+        sp("POST", f"/playlists/{pl['id']}/tracks", {"uris": uris})
+    res = {"ok": True, "playlist": pl["uri"], "added": len(uris), "not_found": missing}
+    if body.get("play"):
+        res["play"] = sp_play(pl["uri"])
+    return res
+
+
+# ---------------- HTTP ----------------
+class H(BaseHTTPRequestHandler):
+    def _send(self, code, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def _auth(self):
+        if not TOKEN or self.headers.get("Authorization") != f"Bearer {TOKEN}":
+            self._send(401, {"ok": False, "error": "unauthorized"})
+            return False
+        return True
+
+    def do_GET(self):
+        if not self._auth():
+            return
+        if self.path.startswith("/status"):
+            self._send(200, {"ok": True, "running": running(), "source": sh("pactl", "get-default-source")})
+        else:
+            self._send(404, {"ok": False})
+
+    def do_POST(self):
+        if not self._auth():
+            return
+        u = urllib.parse.urlparse(self.path)
+        q = dict(urllib.parse.parse_qsl(u.query))
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+        try:
+            parts = u.path.strip("/").split("/")
+            if parts[0] == "launch" and len(parts) == 2:
+                r = launch(parts[1])
+            elif parts[0] == "visualizer":
+                r = visualizer(q.get("mode", body.get("mode", "auto")))
+            elif parts[0] == "stop":
+                r = launch("launcher")
+            elif u.path == "/spotify/playlist":
+                r = sp_playlist(body)
+            elif u.path == "/spotify/play":
+                r = sp_play(body["uri"])
+            else:
+                return self._send(404, {"ok": False})
+            self._send(200 if r.get("ok") else 400, r)
+        except Exception as e:  # surface errors to HA logs
+            self._send(500, {"ok": False, "error": str(e)})
+
+    def log_message(self, *a):
+        pass
+
+
+def spotify_auth():
+    """Run once (from a browser-capable session) to obtain SPOTIFY_REFRESH_TOKEN."""
+    cid, sec = cfg("SPOTIFY_CLIENT_ID"), cfg("SPOTIFY_CLIENT_SECRET")
+    redirect = "http://127.0.0.1:8888/callback"
+    scope = "playlist-modify-private playlist-modify-public user-read-playback-state user-modify-playback-state"
+    print("Open this URL, approve, then paste the FULL redirected URL here:\n")
+    print("https://accounts.spotify.com/authorize?" + urllib.parse.urlencode(
+        {"client_id": cid, "response_type": "code", "redirect_uri": redirect, "scope": scope}))
+    code = urllib.parse.parse_qs(urllib.parse.urlparse(input("\nURL: ").strip()).query)["code"][0]
+    auth = base64.b64encode(f"{cid}:{sec}".encode()).decode()
+    data = urllib.parse.urlencode({"grant_type": "authorization_code", "code": code, "redirect_uri": redirect}).encode()
+    r = json.load(urllib.request.urlopen(urllib.request.Request(
+        "https://accounts.spotify.com/api/token", data, {"Authorization": f"Basic {auth}"})))
+    print(f"\nAdd to {CFG_DIR}/agent.env:\nSPOTIFY_REFRESH_TOKEN={r['refresh_token']}")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["spotify-auth"]:
+        spotify_auth()
+    else:
+        ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()

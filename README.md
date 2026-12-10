@@ -71,3 +71,17 @@ Edit `/opt/merlin-vcs/docker-compose.yml` (change `--voice` for Piper or `--mode
 ```bash
 cd /opt/merlin-vcs && sudo docker compose up -d
 ```
+
+---
+
+## Console Launcher, Merlin Control & Spotify
+
+```bash
+bash launcher/install-launcher.sh   # ES-DE (controller UI) + RetroArch + Spotify, autostarts at login
+bash vcs-agent/install-agent.sh     # LAN API for Merlin / Home Assistant on :8765
+```
+
+* **ES-DE** boots fullscreen; the **Apps** row has Moonlight, RetroArch, Spotify, Jellyfin, Visualizer, Desktop. ROMs go in `~/ROMs/<system>/` (played via RetroArch).
+* **vcs-agent** (`~/.config/vcs-agent/agent.env`): set `PHONO_SOURCE` (USB line-in carrying the turntable) and the Spotify app credentials, then `python3 ~/.local/bin/vcs_agent.py spotify-auth`.
+* Home Assistant package: `home-assistant/packages/atari_vcs.yaml` (scripts `vinyl_visualizer`, `vcs_launch_app`, `vcs_spotify_playlist`).
+* Use the **Ubuntu on Xorg** session so apps can be fullscreened/focused automatically.
