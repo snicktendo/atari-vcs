@@ -14,7 +14,7 @@ flatpak install --user -y flathub \
   org.libretro.RetroArch \
   com.spotify.Client \
   com.moonlight_stream.Moonlight \
-  com.github.iwalton3.jellyfin-media-player \
+  org.jellyfin.JellyfinDesktop \
   net.sourceforge.projectM
 
 echo "=== 2. ES-DE AppImage (latest release) ==="

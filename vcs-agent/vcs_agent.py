@@ -6,6 +6,7 @@ Endpoints (all need header  Authorization: Bearer <token>):
   POST /launch/<app>                   -> moonlight | retroarch | spotify | jellyfin | launcher
   POST /visualizer?mode=phono|spotify|auto
   POST /stop                           -> close all managed apps, return to ES-DE launcher
+  POST /record/start|stop|toggle      -> JSON {"artist","album","side","max_minutes"} -> 320k MP3
   POST /spotify/playlist               -> JSON {"name": str, "tracks": ["artist - title", ...],
                                             "description": str, "play": bool}
   POST /spotify/play                   -> JSON {"uri": "spotify:playlist:..."}  (on this VCS)
@@ -29,13 +30,16 @@ APPS = {
     "moonlight": "com.moonlight_stream.Moonlight",
     "retroarch": "org.libretro.RetroArch",
     "spotify": "com.spotify.Client",
-    "jellyfin": "com.github.iwalton3.jellyfin-media-player",
+    "jellyfin": "org.jellyfin.JellyfinDesktop",
     "visualizer": "net.sourceforge.projectM",
 }
 ESDE = os.path.expanduser("~/Applications/ES-DE.AppImage")
 PHONO_SOURCE = cfg("PHONO_SOURCE")          # e.g. alsa_input.usb-BEHRINGER_UCA202...analog-stereo
 SPOTIFY_DEVICE = cfg("SPOTIFY_DEVICE", socket.gethostname())
 PORT = int(cfg("PORT", "8765"))
+RECORD_DIR = cfg("RECORD_DIR", "/mnt/nas-media/Music/Vinyl" if os.path.ismount("/mnt/nas-media")
+                 else os.path.expanduser("~/Music/Vinyl"))
+REC = {"proc": None, "file": None, "started": 0}
 
 
 def sh(*args, check=False):
@@ -89,6 +93,54 @@ def visualizer(mode):
     time.sleep(3)
     sh("xdotool", "search", "--sync", "--limit", "1", "--class", "projectM", "windowactivate", "--sync", "key", "f")
     return {"ok": True, "app": "visualizer", "mode": mode}
+
+
+# ---------------- Vinyl recording ----------------
+def safe(s):
+    return "".join(c for c in s if c not in '/\\:*?"<>|').strip() or "Untitled"
+
+
+def record_start(body):
+    """Record the turntable to MP3 (320k).  body: artist, album, side/title, max_minutes."""
+    if REC["proc"] and REC["proc"].poll() is None:
+        return {"ok": False, "error": f"already recording {REC['file']}"}
+    if not PHONO_SOURCE:
+        return {"ok": False, "error": "PHONO_SOURCE not set"}
+    artist, album = safe(body.get("artist", "Unknown Artist")), safe(body.get("album", time.strftime("Vinyl %Y-%m-%d")))
+    title = safe(body.get("side") or body.get("title") or time.strftime("Side %H%M"))
+    folder = os.path.join(RECORD_DIR, artist, album)
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{title}.mp3")
+    n = 2
+    while os.path.exists(path):
+        path = os.path.join(folder, f"{title} ({n}).mp3"); n += 1
+    mins = int(body.get("max_minutes", 45))  # safety stop if nobody says stop
+    REC["proc"] = subprocess.Popen(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "pulse", "-i", PHONO_SOURCE, "-t", str(mins * 60),
+         "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "320k",
+         "-metadata", f"artist={artist}", "-metadata", f"album={album}", "-metadata", f"title={title}", path],
+        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    REC.update(file=path, started=time.time())
+    return {"ok": True, "recording": path, "max_minutes": mins}
+
+
+def record_stop():
+    p = REC["proc"]
+    if not p or p.poll() is not None:
+        return {"ok": False, "error": "not recording"}
+    p.stdin.write(b"q"); p.stdin.flush()  # graceful stop so the MP3 is finalized
+    try:
+        p.wait(10)
+    except subprocess.TimeoutExpired:
+        p.terminate()
+    secs = int(time.time() - REC["started"])
+    return {"ok": True, "saved": REC["file"], "duration": f"{secs // 60}:{secs % 60:02d}"}
+
+
+def record_status():
+    p = REC["proc"]
+    on = bool(p and p.poll() is None)
+    return {"recording": on, "file": REC["file"], "seconds": int(time.time() - REC["started"]) if on else 0}
 
 
 # ---------------- Spotify Web API ----------------
@@ -172,7 +224,8 @@ class H(BaseHTTPRequestHandler):
         if not self._auth():
             return
         if self.path.startswith("/status"):
-            self._send(200, {"ok": True, "running": running(), "source": sh("pactl", "get-default-source")})
+            self._send(200, {"ok": True, "running": running(), "source": sh("pactl", "get-default-source"),
+                             "record": record_status()})
         else:
             self._send(404, {"ok": False})
 
@@ -191,6 +244,12 @@ class H(BaseHTTPRequestHandler):
                 r = visualizer(q.get("mode", body.get("mode", "auto")))
             elif parts[0] == "stop":
                 r = launch("launcher")
+            elif u.path == "/record/start":
+                r = record_start({**q, **body})
+            elif u.path == "/record/stop":
+                r = record_stop()
+            elif u.path == "/record/toggle":
+                r = record_stop() if record_status()["recording"] else record_start({**q, **body})
             elif u.path == "/spotify/playlist":
                 r = sp_playlist(body)
             elif u.path == "/spotify/play":

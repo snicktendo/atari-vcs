@@ -4,6 +4,18 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LAN_SUBNET="${LAN_SUBNET:-192.168.1.0/24}"
 CFG="$HOME/.config/vcs-agent"
+sudo apt-get install -y -qq ffmpeg pulseaudio-utils cifs-utils
+
+# Vinyl recordings go to the Drobo NAS (\\192.168.1.51\media\Music\Vinyl) when reachable
+NAS_USER="${NAS_USER:-nas}"; NAS_PASS="${NAS_PASS:-}"
+if [ -n "$NAS_PASS" ] && ! grep -q nas-media /etc/fstab; then
+  sudo mkdir -p /mnt/nas-media
+  printf 'username=%s\npassword=%s\n' "$NAS_USER" "$NAS_PASS" | sudo tee /etc/nas-media.cred >/dev/null
+  sudo chmod 600 /etc/nas-media.cred
+  echo "//192.168.1.51/media /mnt/nas-media cifs credentials=/etc/nas-media.cred,uid=$(id -u),gid=$(id -g),iocharset=utf8,_netdev,nofail,x-systemd.automount 0 0" | sudo tee -a /etc/fstab >/dev/null
+  sudo systemctl daemon-reload; sudo mount /mnt/nas-media || true
+  mkdir -p /mnt/nas-media/Music/Vinyl || true
+fi
 mkdir -p "$CFG" "$HOME/.local/bin" "$HOME/.config/systemd/user"
 install -m 755 "$SCRIPT_DIR/vcs_agent.py" "$HOME/.local/bin/vcs_agent.py"
 

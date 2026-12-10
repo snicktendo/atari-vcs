@@ -85,3 +85,7 @@ bash vcs-agent/install-agent.sh     # LAN API for Merlin / Home Assistant on :87
 * **vcs-agent** (`~/.config/vcs-agent/agent.env`): set `PHONO_SOURCE` (USB line-in carrying the turntable) and the Spotify app credentials, then `python3 ~/.local/bin/vcs_agent.py spotify-auth`.
 * Home Assistant package: `home-assistant/packages/atari_vcs.yaml` (scripts `vinyl_visualizer`, `vcs_launch_app`, `vcs_spotify_playlist`).
 * Use the **Ubuntu on Xorg** session so apps can be fullscreened/focused automatically.
+
+### Vinyl → MP3 backups
+
+The PLX-500's USB output is recorded with ffmpeg to 320 kbps MP3 at `\\192.168.1.51\media\Music\Vinyl\<Artist>\<Album>\<Side>.mp3` (falls back to `~/Music/Vinyl`). Start/stop with the **Record Vinyl** tile in ES-DE, the HA scripts `vinyl_record_start` / `vinyl_record_stop`, or just ask Merlin.
