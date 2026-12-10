@@ -126,18 +126,37 @@ def launch(app):
     return {"ok": True, "app": app}
 
 
+def bind_projectm_source(target_source, timeout=8):
+    """Force projectM's live PipeWire/PulseAudio capture stream onto target_source."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        out = sh("pactl", "list", "source-outputs")
+        cur_id = None
+        for line in out.splitlines():
+            s = line.strip()
+            if s.startswith("Source Output #"):
+                cur_id = s.split("#", 1)[1].strip()
+            elif cur_id and 'application.name = "projectM"' in s:
+                sh("pactl", "move-source-output", cur_id, target_source)
+                return cur_id
+        time.sleep(0.4)
+    return None
+
+
 def visualizer(mode):
     """Point projectM's capture at the right audio, then start it fullscreen."""
     if mode == "auto":
         mode = "spotify" if "spotify" in running() else "phono"
+    audio_setup()
     if mode == "phono":
         if not PHONO_SOURCE:
             return {"ok": False, "error": "PHONO_SOURCE not set in agent.env (needs a USB line-in fed from the turntable/preamp)"}
-        sh("pactl", "set-default-source", PHONO_SOURCE)
-    audio_setup()
-    if mode == "spotify":  # react to whatever the VCS itself is playing (Spotify, Jellyfin...)
+        target_source = PHONO_SOURCE
+        sh("pactl", "set-source-volume", PHONO_SOURCE, cfg("PHONO_GAIN", "175%"))
+    else:  # react to whatever the VCS itself is playing (Spotify, Jellyfin...)
         sink = sh("pactl", "get-default-sink")
-        sh("pactl", "set-default-source", f"{sink}.monitor")
+        target_source = f"{sink}.monitor"
+    sh("pactl", "set-default-source", target_source)
     # Ensure projectM's own config launches fullscreen natively (works on both Wayland and Xorg)
     cfg_inp = os.path.expanduser("~/.var/app/net.sourceforge.projectM/config/projectM/config.inp")
     if os.path.exists(cfg_inp):
@@ -148,7 +167,8 @@ def visualizer(mode):
     launch("visualizer")
     exit_overview()
     fullscreen_window("projectM")
-    return {"ok": True, "app": "visualizer", "mode": mode}
+    bind_projectm_source(target_source)
+    return {"ok": True, "app": "visualizer", "mode": mode, "source": target_source}
 
 
 # ---------------- Vinyl recording ----------------
