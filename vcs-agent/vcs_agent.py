@@ -127,20 +127,27 @@ def launch(app):
 
 
 def bind_projectm_source(target_source, timeout=8):
-    """Force projectM's live PipeWire/PulseAudio capture stream onto target_source."""
+    """Wire projectM's PipeWire input directly to target_source (bypasses projectM's monitor-only default)."""
+    is_monitor = target_source.endswith(".monitor")
+    node = target_source[:-8] if is_monitor else target_source
+    port_prefix = "monitor" if is_monitor else "capture"
     deadline = time.time() + timeout
     while time.time() < deadline:
-        out = sh("pactl", "list", "source-outputs")
-        cur_id = None
-        for line in out.splitlines():
-            s = line.strip()
-            if s.startswith("Source Output #"):
-                cur_id = s.split("#", 1)[1].strip()
-            elif cur_id and 'application.name = "projectM"' in s:
-                sh("pactl", "move-source-output", cur_id, target_source)
-                return cur_id
+        links = sh("pw-link", "-l")
+        if "projectM:input_FL" in links:
+            # Disconnect any existing inputs feeding projectM
+            cur_port = None
+            for line in links.splitlines():
+                if not line.startswith(" "):
+                    cur_port = line.strip()
+                elif "|<-" in line and cur_port in ("projectM:input_FL", "projectM:input_FR"):
+                    src = line.split("|<-", 1)[1].strip()
+                    sh("pw-link", "-d", src, cur_port)
+            sh("pw-link", f"{node}:{port_prefix}_FL", "projectM:input_FL")
+            sh("pw-link", f"{node}:{port_prefix}_FR", "projectM:input_FR")
+            return True
         time.sleep(0.4)
-    return None
+    return False
 
 
 def visualizer(mode):
