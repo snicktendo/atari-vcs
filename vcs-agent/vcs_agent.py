@@ -65,7 +65,7 @@ def audio_setup():
             break
     if PHONO_SOURCE:  # turntable USB is always the default capture device
         sh("pactl", "set-default-source", PHONO_SOURCE)
-        sh("pactl", "set-source-volume", PHONO_SOURCE, cfg("PHONO_GAIN", "175%"))
+        sh("pactl", "set-source-volume", PHONO_SOURCE, cfg("PHONO_GAIN", "130%"))
 
 
 def running():
