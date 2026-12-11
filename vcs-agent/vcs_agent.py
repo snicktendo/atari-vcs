@@ -63,6 +63,9 @@ def audio_setup():
         if "hdmi" in s:
             sh("pactl", "set-default-sink", s.split("\t")[1])
             break
+    if PHONO_SOURCE:  # turntable USB is always the default capture device
+        sh("pactl", "set-default-source", PHONO_SOURCE)
+        sh("pactl", "set-source-volume", PHONO_SOURCE, cfg("PHONO_GAIN", "175%"))
 
 
 def running():
@@ -134,7 +137,7 @@ def bind_projectm_source(target_source, timeout=8):
     deadline = time.time() + timeout
     while time.time() < deadline:
         links = sh("pw-link", "-l")
-        if "projectM:input_FL" in links:
+        if "projectM:input_FL" in sh("pw-link", "-i"):
             # Disconnect any existing inputs feeding projectM
             cur_port = None
             for line in links.splitlines():
@@ -150,20 +153,13 @@ def bind_projectm_source(target_source, timeout=8):
     return False
 
 
-def visualizer(mode):
-    """Point projectM's capture at the right audio, then start it fullscreen."""
-    if mode == "auto":
-        mode = "spotify" if "spotify" in running() else "phono"
+def visualizer(mode="phono"):
+    """Start projectM fullscreen, always listening to the PLX-500 USB input (mode kept for API compatibility)."""
+    if not PHONO_SOURCE:
+        return {"ok": False, "error": "PHONO_SOURCE not set in agent.env"}
+    mode = "phono"
     audio_setup()
-    if mode == "phono":
-        if not PHONO_SOURCE:
-            return {"ok": False, "error": "PHONO_SOURCE not set in agent.env (needs a USB line-in fed from the turntable/preamp)"}
-        target_source = PHONO_SOURCE
-        sh("pactl", "set-source-volume", PHONO_SOURCE, cfg("PHONO_GAIN", "175%"))
-    else:  # react to whatever the VCS itself is playing (Spotify, Jellyfin...)
-        sink = sh("pactl", "get-default-sink")
-        target_source = f"{sink}.monitor"
-    sh("pactl", "set-default-source", target_source)
+    target_source = PHONO_SOURCE
     # Ensure projectM's own config launches fullscreen natively (works on both Wayland and Xorg)
     cfg_inp = os.path.expanduser("~/.var/app/net.sourceforge.projectM/config/projectM/config.inp")
     if os.path.exists(cfg_inp):
@@ -179,6 +175,24 @@ def visualizer(mode):
 
 
 # ---------------- Vinyl recording ----------------
+def projectm_watchdog():
+    """Whenever projectM is running (Merlin, Pegasus or manual launch), keep it wired to the USB phono input."""
+    while True:
+        try:
+            if PHONO_SOURCE:
+                srcs, cur = set(), None
+                for line in sh("pw-link", "-l").splitlines():
+                    if not line.startswith(" "):
+                        cur = line.strip()
+                    elif cur == "projectM:input_FL" and "|<-" in line:
+                        srcs.add(line.split("|<-", 1)[1].strip())
+                if cur is not None and "projectM:input_FL" in sh("pw-link", "-i") and srcs != {f"{PHONO_SOURCE}:capture_FL"}:
+                    bind_projectm_source(PHONO_SOURCE, timeout=1)
+        except Exception:
+            pass
+        time.sleep(3)
+
+
 def safe(s):
     return "".join(c for c in s if c not in '/\\:*?"<>|').strip() or "Untitled"
 
@@ -368,4 +382,6 @@ if __name__ == "__main__":
         spotify_auth()
     else:
         audio_setup()
+        import threading
+        threading.Thread(target=projectm_watchdog, daemon=True).start()
         ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
