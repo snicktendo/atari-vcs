@@ -129,6 +129,17 @@ def launch(app):
     return {"ok": True, "app": app}
 
 
+def moonlight_stream(host="Starship", app="Steam Big Picture"):
+    """Launch Moonlight directly into a host app (e.g. Steam Big Picture on Starship)."""
+    exit_overview()
+    audio_setup()
+    sh("flatpak", "kill", LAUNCHER)
+    stop_all()
+    time.sleep(0.5)
+    spawn("flatpak", "run", APPS["moonlight"], "stream", host, app)
+    return {"ok": True, "host": host, "app": app}
+
+
 def bind_projectm_source(target_source, timeout=8):
     """Wire projectM's PipeWire input directly to target_source (bypasses projectM's monitor-only default)."""
     is_monitor = target_source.endswith(".monitor")
@@ -351,6 +362,10 @@ class H(BaseHTTPRequestHandler):
                 r = sp_playlist(body)
             elif u.path == "/spotify/play":
                 r = sp_play(body["uri"])
+            elif u.path == "/moonlight/stream":
+                host = body.get("host") or q.get("host") or "Starship"
+                app = body.get("app") or q.get("app") or "Steam Big Picture"
+                r = moonlight_stream(host, app)
             else:
                 return self._send(404, {"ok": False})
             self._send(200 if r.get("ok") else 400, r)
