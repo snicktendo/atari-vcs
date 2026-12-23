@@ -7,14 +7,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "=== 1. Flatpak apps (RetroArch, Spotify, Moonlight, Jellyfin, projectM) ==="
-sudo apt-get install -y -qq curl python3 pulseaudio-utils xdotool wmctrl libfuse2t64 2>/dev/null \
-  || sudo apt-get install -y -qq curl python3 pulseaudio-utils xdotool wmctrl libfuse2
+sudo apt-get install -y -qq curl python3 pulseaudio-utils xdotool wmctrl steam-devices gamemode libfuse2t64 2>/dev/null \
+  || sudo apt-get install -y -qq curl python3 pulseaudio-utils xdotool wmctrl steam-devices gamemode libfuse2
 flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user -y flathub \
   org.libretro.RetroArch \
   com.spotify.Client \
   com.moonlight_stream.Moonlight \
   org.jellyfin.JellyfinDesktop \
+  com.valvesoftware.Steam \
   net.sourceforge.projectM \
   org.pegasus_frontend.Pegasus
 

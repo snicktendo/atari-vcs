@@ -31,6 +31,7 @@ APPS = {
     "retroarch": "org.libretro.RetroArch",
     "spotify": "com.spotify.Client",
     "jellyfin": "org.jellyfin.JellyfinDesktop",
+    "steam": "com.valvesoftware.Steam",
     "visualizer": "net.sourceforge.projectM",
 }
 LAUNCHER = "org.pegasus_frontend.Pegasus"
@@ -125,7 +126,10 @@ def launch(app):
     sh("flatpak", "kill", LAUNCHER)
     stop_all(except_app="spotify" if app == "visualizer" else None)  # keep music playing under visualizer
     if app not in running():
-        spawn("flatpak", "run", APPS[app])
+        if app == "steam":
+            spawn("flatpak", "run", APPS[app], "-bigpicture")
+        else:
+            spawn("flatpak", "run", APPS[app])
     return {"ok": True, "app": app}
 
 
